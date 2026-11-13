@@ -19,7 +19,7 @@ jobs:
         include:
           - os: windows-latest
             artifact: StudyBunny-windows.zip
-          - os: macos-14            # Apple Silicon (M1-M4)
+          - os: macos-15            # Apple Silicon (M1-M4)
             artifact: StudyBunny-mac-apple-silicon.zip
           - os: macos-15-intel      # Intel Macs
             artifact: StudyBunny-mac-intel.zip
