@@ -1,0 +1,37 @@
+{
+ "scale": 0.43,
+ "frames": [
+  {
+   "file": "side_1.png",
+   "anchor": [
+    180.8,
+    423
+   ],
+   "lift": 0
+  },
+  {
+   "file": "side_2.png",
+   "anchor": [
+    229.7,
+    449
+   ],
+   "lift": 0
+  },
+  {
+   "file": "side_3.png",
+   "anchor": [
+    271.9,
+    479
+   ],
+   "lift": 95
+  },
+  {
+   "file": "side_4.png",
+   "anchor": [
+    189.7,
+    420
+   ],
+   "lift": 0
+  }
+ ]
+}
