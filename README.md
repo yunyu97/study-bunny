@@ -10,6 +10,12 @@ See **[Releases](../../releases/latest)**:
 - **macOS:** `StudyBunny-mac-apple-silicon.zip` (M1–M4) or `StudyBunny-mac-intel.zip`. Unzip and open the app.
   It isn't notarized by Apple yet, so the first time macOS says it *can't be opened because Apple cannot
   check it*: click **OK**, open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+- **Linux (x86-64):** `StudyBunny-linux-x86_64.AppImage`, a single file that runs without installing
+  (Ubuntu 22.04, Debian 12, Fedora 36 or newer). Make it executable and run it:
+  `chmod +x StudyBunny-linux-x86_64.AppImage && ./StudyBunny-linux-x86_64.AppImage`.
+  Add `--install` to put it in your app menu (`--uninstall` removes it). On Wayland desktops it runs
+  through XWayland so she can stay on top and hop around. If it says FUSE is missing, install `libfuse2`
+  (`libfuse2t64` on Ubuntu 24.04+, `fuse-libs` on Fedora).
 
 ## What she does
 

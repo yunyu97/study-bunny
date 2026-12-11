@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Study Bunny
+Comment=A desktop bunny with a 25/5 Pomodoro study timer
+Exec=study-bunny
+Icon=study-bunny
+Categories=Education;Utility;
+Terminal=false
+StartupWMClass=StudyBunny

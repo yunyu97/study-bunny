@@ -2,3 +2,6 @@
 *.png binary
 *.webp binary
 *.ico binary
+packaging/linux/AppRun text eol=lf
+*.desktop text eol=lf
+.github/** text eol=lf
