@@ -80,6 +80,7 @@ jobs:
             kill $pid; sleep 1; pkill "$1" || true
           }
           one StudyBunny study-bunny
+          bash packaging/test_music.sh dist/StudyBunny/StudyBunny shots
           ls -la out
       - uses: actions/upload-artifact@v4
         if: always()
@@ -109,6 +110,7 @@ jobs:
             ditto -c -k --keepParent "$app" "out/$n-mac-apple-silicon.zip"
             cp "out/$n-mac-apple-silicon.zip" "out/$n-mac-intel.zip"
           done
+          bash packaging/test_music.sh dist/StudyBunny.app/Contents/MacOS/StudyBunny shots
           ls -la out
       - uses: actions/upload-artifact@v4
         if: always()
