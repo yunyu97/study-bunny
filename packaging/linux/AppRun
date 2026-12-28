@@ -1,30 +1,25 @@
 #!/bin/sh
-# AppImage entry point for Study Bunny.
-#   StudyBunny-linux-x86_64.AppImage [--install | --uninstall]
+# AppImage entry point:  <name>.AppImage [--install | --uninstall]
 HERE="$(dirname "$(readlink -f "$0")")"
-export LD_LIBRARY_PATH="$HERE/usr/lib/extra${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-# A desktop pet keeps itself on top and walks around the screen. Wayland doesn't let
-# apps do that, so on Wayland desktops run through XWayland (X11 compatibility),
-# which GNOME and KDE provide. Set QT_QPA_PLATFORM yourself to override.
-if [ -n "$WAYLAND_DISPLAY" ] && [ -z "$QT_QPA_PLATFORM" ]; then
-  export QT_QPA_PLATFORM=xcb
-fi
+ENTRY="$(ls "$HERE"/*.desktop)"
+ID="$(basename "$ENTRY" .desktop)"
+NAME="$(sed -n 's/^Name=//p' "$ENTRY")"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
-DESKTOP="$DATA/applications/study-bunny.desktop"
-ICON="$DATA/icons/hicolor/256x256/apps/study-bunny.png"
+DESKTOP="$DATA/applications/$ID.desktop"
+ICON="$DATA/icons/hicolor/256x256/apps/$ID.png"
 case "$1" in
   --install)
     if [ -z "$APPIMAGE" ]; then echo "Run --install from the AppImage file." >&2; exit 1; fi
     mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
-    cp "$HERE/study-bunny.png" "$ICON"
-    sed "s|^Exec=.*|Exec=\"$APPIMAGE\"|" "$HERE/study-bunny.desktop" > "$DESKTOP"
+    cp "$HERE/$ID.png" "$ICON"
+    sed "s|^Exec=.*|Exec=\"$APPIMAGE\"|" "$ENTRY" > "$DESKTOP"
     chmod +x "$DESKTOP"
     command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" >/dev/null 2>&1
-    echo "Study Bunny is now in your app menu. Keep the AppImage where it is: $APPIMAGE"
+    echo "$NAME is now in your app menu. Keep the AppImage where it is: $APPIMAGE"
     exit 0 ;;
   --uninstall)
     rm -f "$DESKTOP" "$ICON"
     echo "Removed the menu entry. Delete the AppImage file to remove the app itself."
     exit 0 ;;
 esac
-exec "$HERE/usr/lib/study-bunny/StudyBunny" "$@"
+exec "$HERE/usr/bin/$(ls "$HERE/usr/bin")" "$@"

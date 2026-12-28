@@ -1,67 +1,128 @@
-# Builds Study Bunny for Windows and macOS (Apple Silicon + Intel) and publishes a
-# GitHub Release when a version tag is pushed:   git tag v1.0.0 && git push origin v1.0.0
-# Can also be run by hand from the Actions tab (builds only, no release).
+# Compiles the C sources for Windows (installer), Linux (AppImage) and macOS, tests each build, and,
+# for a version tag (git tag v2.0.0 && git push origin v2.0.0), publishes a release.
 name: Build and release
-
 on:
   push:
     tags: ["v*"]
+    branches: ["build/**"]
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: StudyBunny-windows.zip
-          - os: macos-15            # Apple Silicon (M1-M4)
-            artifact: StudyBunny-mac-apple-silicon.zip
-          - os: macos-15-intel      # Intel Macs
-            artifact: StudyBunny-mac-intel.zip
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install build tools
-        run: python -m pip install --upgrade pip "pyside6>=6.6" "pyinstaller>=6.3" pillow
-      - name: Build
-        run: python -m PyInstaller --noconfirm --clean StudyBunny.spec
-      - name: Zip (Windows)
-        if: runner.os == 'Windows'
+        with: {python-version: "3.12"}
+      - uses: actions/cache@v4
+        with: {path: ~/zig-cache, key: zig-0.17.1-windows}
+      - name: Compile
+        shell: bash
+        run: |
+          pip install ziglang==0.17.1
+          export ZIG_GLOBAL_CACHE_DIR="$(cygpath -m ~/zig-cache)" ZIG_LOCAL_CACHE_DIR="$(cygpath -m ~/zig-cache)"
+          python build.py
+          mkdir -p shots
+          for d in dist/*/; do n=$(basename "$d"); mkdir -p "shots/$n"; "$d$n.exe" --shots "shots/$n"; ls "shots/$n" | wc -l; done
+      - name: Installers, each with an "older version" for the upgrade test
         shell: pwsh
-        run: Compress-Archive -Path dist/StudyBunny -DestinationPath ${{ matrix.artifact }}
-      - name: Zip (macOS, keeps symlinks and permissions)
-        if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent dist/StudyBunny.app ${{ matrix.artifact }}
+        run: |
+          choco install innosetup -y --no-progress | Select-Object -Last 3
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $version = if ($env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+)$') { $Matches[1] } else { (Get-Content VERSION).Trim() }
+          if ($version -ne (Get-Content VERSION).Trim()) { throw "the tag and the VERSION file differ" }
+          $apps = @(
+            @{App='StudyBunny'; Name='Study Bunny'; Id='C81E5D3A-2B94-4F60-8D17-9E6A0B47F352'; Org='StudyBunny'; Key='StudyBunny'; Icon='icon.ico'; Url='https://github.com/yunyu97/study-bunny'}
+          )
+          foreach ($a in $apps) {
+            $d = "/DApp=$($a.App)", "/DAppName=$($a.Name)", "/DId=$($a.Id)", "/DOrg=$($a.Org)", "/DKey=$($a.Key)", "/DIcon=$($a.Icon)", "/DUrl=$($a.Url)"
+            & $iscc /Q "/DAppVersion=$version" @d packaging\windows\installer.iss; if ($LASTEXITCODE) { throw 'installer failed' }
+            & $iscc /Q /DAppVersion=0.9.0 "/O$env:RUNNER_TEMP\old" @d packaging\windows\installer.iss; if ($LASTEXITCODE) { throw 'installer failed' }
+            packaging\windows\test_upgrade.ps1 "$env:RUNNER_TEMP\old\$($a.App)-windows-setup.exe" "$PWD\installer\$($a.App)-windows-setup.exe" `
+              $a.App $a.Name $a.Id "$($a.Org)\$($a.Key)" "$PWD\shots\installer"
+            Compress-Archive "dist\$($a.App)" "installer\$($a.App)-windows.zip"
+          }
+          Get-ChildItem installer | ForEach-Object { "$($_.Name)  $([math]::Round($_.Length/1MB, 2)) MB" }
       - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.artifact }}
+        if: always()
+        with: {name: windows-screenshots, path: shots, retention-days: 7}
+      - uses: actions/upload-artifact@v4
+        with: {name: release-windows, path: installer/*}
+
+  linux:
+    runs-on: ubuntu-22.04          # runs there and on anything newer
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile, package and test on a virtual display
+        run: |
+          set -e
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgtk-3-dev libfontconfig1-dev libwebkit2gtk-4.1-0 gstreamer1.0-libav gstreamer1.0-plugins-good fonts-noto-cjk xvfb imagemagick file > /dev/null
+          python3 build.py
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          Xvfb :99 -screen 0 1600x900x24 & sleep 2
+          export DISPLAY=:99
+          mkdir -p shots out
+          one() {  # app  id
+            A="AppDir-$1"; mkdir -p "$A/usr/bin"
+            cp "dist/$1/$1" "$A/usr/bin/"
+            cp packaging/linux/AppRun "$A/AppRun"; chmod +x "$A/AppRun"
+            cp "packaging/linux/$2.desktop" "packaging/linux/$2.png" "$A/"; ln -s "$2.png" "$A/.DirIcon"
+            ARCH=x86_64 ./appimagetool --appimage-extract-and-run "$A" "out/$1-linux-x86_64.AppImage"
+            mkdir -p "shots/$1"; "dist/$1/$1" --shots "shots/$1"
+            "out/$1-linux-x86_64.AppImage" --appimage-extract-and-run > "shots/$1.log" 2>&1 & pid=$!
+            sleep 8; import -display :99 -window root "shots/$1.png"
+            kill -0 $pid || { echo "$1 closed early"; cat "shots/$1.log"; exit 1; }
+            kill $pid; sleep 1; pkill "$1" || true
+          }
+          one StudyBunny study-bunny
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: linux-screenshots, path: shots, retention-days: 7}
+      - uses: actions/upload-artifact@v4
+        with: {name: release-linux, path: out/*}
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile for Apple Silicon and Intel, bundle, and test
+        run: |
+          set -e
+          python3 build.py
+          mkdir -p shots out
+          bash packaging/mac/bundle.sh
+          for app in dist/*.app; do
+            n=$(basename "$app" .app); mkdir -p "shots/$n"
+            "$app/Contents/MacOS/$n" --shots "shots/$n"
+            "$app/Contents/MacOS/$n" > "shots/$n.log" 2>&1 & pid=$!
+            sleep 8; screencapture -x "shots/$n.png" || true
+            kill -0 $pid || { echo "$n closed early"; cat "shots/$n.log"; exit 1; }
+            kill $pid
+            # one app for both kinds of Mac; both names are kept so that older download links go on working
+            ditto -c -k --keepParent "$app" "out/$n-mac-apple-silicon.zip"
+            cp "out/$n-mac-apple-silicon.zip" "out/$n-mac-intel.zip"
+          done
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: mac-screenshots, path: shots, retention-days: 7}
+      - uses: actions/upload-artifact@v4
+        with: {name: release-mac, path: out/*}
 
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    needs: [windows, linux, mac]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with:
-          path: out
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          name: Study Bunny ${{ github.ref_name }}
-          files: out/*.zip
-          body: |
-            An interactive desktop bunny with a 25 / 5 Pomodoro timer.
-
-            **Windows:** unzip `StudyBunny-windows.zip` and run `StudyBunny.exe` (keep the `_internal` folder next to it).
-            **macOS:** `StudyBunny-mac-apple-silicon.zip` (M1–M4) or `StudyBunny-mac-intel.zip`. Unzip and open the app.
-            The app isn't notarized by Apple yet: if macOS says it can't check it, click **OK**, then go to
-            **System Settings › Privacy & Security** and click **Open Anyway**.
+        with: {pattern: "release-*", merge-multiple: true, path: files}
+      - run: gh release create "$GITHUB_REF_NAME" files/* --title "Study Bunny ${GITHUB_REF_NAME#v}" --notes-file "packaging/release-notes/$GITHUB_REF_NAME.md"
+        env: {GH_TOKEN: "${{ github.token }}"}

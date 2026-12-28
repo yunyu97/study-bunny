@@ -1,7 +1,6 @@
-* text=auto
+* text=auto eol=lf
 *.png binary
 *.webp binary
+*.jpeg binary
 *.ico binary
-packaging/linux/AppRun text eol=lf
-*.desktop text eol=lf
-.github/** text eol=lf
+*.dll binary
