@@ -645,7 +645,8 @@ static void draw_badge(Cv *c) {
     if (!b.running && b.work && b.remaining == WORK_MIN * 60) snprintf(t, sizeof t, "double-click me to start");
     else if (!b.running) snprintf(t, sizeof t, "paused");
     else snprintf(t, sizeof t, "%d session%s today", b.sessions, b.sessions != 1 ? "s" : "");
-    pk_text_box(c, t, false, 10, (Rect){r.x + 10, r.y + 21, 106, 15}, PK_LEFT);
+    double wide = pk_text_width(t, false, 10);          /* some systems' fonts are wider */
+    pk_text_box(c, t, false, 10 * fmin(1, 104 / fmax(1, wide)), (Rect){r.x + 10, r.y + 21, 106, 15}, PK_LEFT);
     if (b.carrots > (b.carrying ? 1 : 0)) carrot(c, cr.x + cr.w / 2 - 2, cr.y + cr.h / 2 - 2, 19, 20);
     pk_color(c, b.carrots ? RGB(176, 88, 26) : RGB(170, 170, 170));
     snprintf(t, sizeof t, "%d", b.carrots);
